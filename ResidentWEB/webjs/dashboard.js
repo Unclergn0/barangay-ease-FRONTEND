@@ -818,6 +818,37 @@ async function submitServiceRequest(event) {
    9. FETCH RESIDENT TRANSACTIONS
    ========================================================= */
 
+// Resident transaction fees are derived from the BarangayEase knowledge catalog
+// when the API transaction payload does not include a fee field.
+const residentTransactionFees = {
+    "Alabang": { "Barangay Clearance": 100, "Certificate of Residency": 50, "Certificate of Indigency": 0, "First Time Job Seeker Certificate": 0, "Business Permit Clearance": 100, "Business Permit Endorsement": 100, "Barangay ID Application": 100, "Certificate of Good Moral Character": 50, "Certificate of Single Status / Co-habitation": 100, "Barangay Guardianship Certificate": 100 },
+    "Bayanan": { "Barangay Clearance": 70, "Certificate of Residency": 50, "Certificate of Indigency": 0, "First Time Job Seeker Certificate": 0, "Business Permit Clearance": 100, "Business Permit Endorsement": 100, "Barangay ID Application": 100, "Certificate of Good Moral Character": 50, "Certificate of Single Status / Co-habitation": 100, "Barangay Guardianship Certificate": 100 },
+    "Buli": { "Barangay Clearance": 70, "Certificate of Residency": 50, "Certificate of Indigency": 0, "First Time Job Seeker Certificate": 0, "Business Permit Clearance": 100, "Business Permit Endorsement": 100, "Barangay ID Application": 100, "Certificate of Good Moral Character": 50, "Certificate of Single Status / Co-habitation": 100, "Barangay Guardianship Certificate": 100 },
+    "Cupang": { "Barangay Clearance": 80, "Certificate of Residency": 50, "Certificate of Indigency": 0, "First Time Job Seeker Certificate": 0, "Business Permit Clearance": 100, "Business Permit Endorsement": 100, "Barangay ID Application": 100, "Certificate of Good Moral Character": 50, "Certificate of Single Status / Co-habitation": 100, "Barangay Guardianship Certificate": 100 },
+    "Poblacion": { "Barangay Clearance": 75, "Certificate of Residency": 50, "Certificate of Indigency": 0, "First Time Job Seeker Certificate": 0, "Business Permit Clearance": 100, "Business Permit Endorsement": 100, "Barangay ID Application": 100, "Certificate of Good Moral Character": 50, "Certificate of Single Status / Co-habitation": 100, "Barangay Guardianship Certificate": 100 },
+    "Putatan": { "Barangay Clearance": 80, "Certificate of Residency": 50, "Certificate of Indigency": 0, "First Time Job Seeker Certificate": 0, "Business Permit Clearance": 100, "Business Permit Endorsement": 100, "Barangay ID Application": 100, "Certificate of Good Moral Character": 50, "Certificate of Single Status / Co-habitation": 100, "Barangay Guardianship Certificate": 100 },
+    "Sucat": { "Barangay Clearance": 80, "Certificate of Residency": 50, "Certificate of Indigency": 0, "First Time Job Seeker Certificate": 0, "Business Permit Clearance": 100, "Business Permit Endorsement": 100, "Barangay ID Application": 100, "Certificate of Good Moral Character": 50, "Certificate of Single Status / Co-habitation": 100, "Barangay Guardianship Certificate": 100 },
+    "Tunasan": { "Barangay Clearance": 80, "Certificate of Residency": 50, "Certificate of Indigency": 0, "First Time Job Seeker Certificate": 0, "Business Permit Clearance": 100, "Business Permit Endorsement": 100, "Barangay ID Application": 100, "Certificate of Good Moral Character": 50, "Certificate of Single Status / Co-habitation": 100, "Barangay Guardianship Certificate": 100 },
+    "Ayala Alabang": { "Barangay Clearance": 150, "Certificate of Residency": 100, "Certificate of Indigency": 0, "First Time Job Seeker Certificate": 0, "Business Permit Clearance": 100, "Business Permit Endorsement": 100, "Barangay ID Application": 100, "Certificate of Good Moral Character": 50, "Certificate of Single Status / Co-habitation": 100, "Barangay Guardianship Certificate": 100 }
+};
+
+function getResidentTransactionFee(tx) {
+    if (tx?.fee !== undefined && tx.fee !== null && tx.fee !== "") {
+        const providedFee = Number(tx.fee);
+        if (Number.isFinite(providedFee)) return providedFee;
+    }
+    const barangayFees = residentTransactionFees[resident?.barangay || ""];
+    const requestType = tx?.requestType || tx?.title || "";
+    if (!barangayFees || !Object.prototype.hasOwnProperty.call(barangayFees, requestType)) return null;
+    return barangayFees[requestType];
+}
+
+function formatResidentTransactionFee(fee) {
+    if (fee === null || fee === undefined) return "Not listed";
+    return fee === 0 ? "FREE" : `₱${Number(fee).toFixed(2)}`;
+}
+
+
 let residentTransactionsCache = null;
 let residentTransactionsCacheAt = 0;
 let residentTransactionsPromise = null;
@@ -924,7 +955,7 @@ function renderResidentTransactions(transactions, container = document.getElemen
             dateTag.textContent = `Date: ${tx.createdAt || "N/A"}`;
 
             const feeTag = document.createElement("span");
-            feeTag.textContent = `Fee: ₱${tx.fee ?? "0.00"}`;
+            feeTag.textContent = `Fee: ${formatResidentTransactionFee(getResidentTransactionFee(tx))}`;
 
             metaTags.append(dateTag, feeTag);
 
@@ -994,7 +1025,8 @@ function renderResidentTransactions(transactions, container = document.getElemen
                     transactionId,
                     status,
                     Array.isArray(tx.files) ? tx.files : [],
-                    isApproved
+                    isApproved,
+                    formatResidentTransactionFee(getResidentTransactionFee(tx))
                 );
             });
 
@@ -1125,7 +1157,8 @@ function openTransactionDetail(
     id,
     status,
     files,
-    isApproved
+    isApproved,
+    fee = "Not listed"
 ) {
     const formattedFiles = (
         Array.isArray(files) ? files : []
@@ -1145,7 +1178,8 @@ function openTransactionDetail(
         id,
         status: status || "Pending",
         files: formattedFiles,
-        isApproved: Boolean(isApproved)
+        isApproved: Boolean(isApproved),
+        fee
     };
 
     const detail = document.getElementById("transactionDetailView");
@@ -1170,6 +1204,7 @@ function openTransactionDetail(
     document.getElementById("transactionListContainer")?.classList.add("hidden");
     setText("detTransTitle", title);
     setText("detTransId", id);
+    setText("detTransFee", fee);
 
     const badge = document.getElementById("detTransStatus");
 
